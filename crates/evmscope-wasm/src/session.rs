@@ -351,7 +351,8 @@ impl Session {
             .collect();
         // The callee's gas includes the 2300 stipend for value transfers, which the protocol
         // adds; the caller only paid for the rest.
-        let value_sent = (s.op == CALL || s.op == CALLCODE) && s.stack.len() >= 3 && !s.stack[s.stack.len() - 3].is_zero();
+        let value_sent =
+            (s.op == CALL || s.op == CALLCODE) && s.stack.len() >= 3 && !s.stack[s.stack.len() - 3].is_zero();
         let paid_forward = forwarded.map_or(0, |f| if value_sent { f.saturating_sub(2_300) } else { f });
         let own_cost = s.cost.saturating_sub(paid_forward);
         Some(json!({
