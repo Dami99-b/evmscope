@@ -1,5 +1,7 @@
 # evmscope
 
+[![CI](https://github.com/Dami99-b/evmscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Dami99-b/evmscope/actions/workflows/ci.yml)
+
 An Ethereum Virtual Machine written from scratch in Rust, with a time-travel debugger that runs in your browser.
 
 **Live debugger: https://dami99-b.github.io/evmscope/**
