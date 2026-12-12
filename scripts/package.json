@@ -1,0 +1,11 @@
+{
+  "name": "evmscope-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Compiles the Solidity test contracts into JSON fixtures",
+  "scripts": { "compile": "node compile-contracts.mjs" },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.4.0",
+    "solc": "0.8.28"
+  }
+}

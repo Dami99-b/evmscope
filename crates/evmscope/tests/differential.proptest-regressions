@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fd828209628fefbb8ff7a16dc72de6b6fdb76b822c3dc6c9e3fcdaac000cfa3a # shrinks to s = Scenario { accounts: [Acct { address: 0x0000000000000000000000000000000000ca11e5, balance: 1000000000000000000000000, nonce: 0, code: [], storage: [] }, Acct { address: 0x000000000000000000000000000000000000aaaa, balance: 0, nonce: 1, code: [95, 95, 1, 0], storage: [] }, Acct { address: 0x000000000000000000000000000000000000bbbb, balance: 0, nonce: 1, code: [95, 95, 1, 0], storage: [] }, Acct { address: 0x000000000000000000000000000000000000cccc, balance: 0, nonce: 1, code: [95, 95, 1, 0], storage: [] }], txs: [Transaction { caller: 0x0000000000000000000000000000000000ca11e5, to: Some(0x000000000000000000000000000000000000aaaa), value: 0, data: [1], gas_limit: 100000, gas_price: 0, access_list: [], blob_hashes: [] }] }

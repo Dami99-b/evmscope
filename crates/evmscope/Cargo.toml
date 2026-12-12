@@ -1,0 +1,24 @@
+[package]
+name = "evmscope"
+description = "An Ethereum Virtual Machine (Cancun) written from scratch, built for step-by-step debugging"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+ruint.workspace = true
+tiny-keccak.workspace = true
+sha2.workspace = true
+ripemd.workspace = true
+k256.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+revm = { version = "43", default-features = false, features = ["std"] }
+proptest = "1"
+serde_json.workspace = true

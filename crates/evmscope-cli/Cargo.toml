@@ -1,0 +1,19 @@
+[package]
+name = "evmscope-cli"
+description = "Command-line runner, tracer (EIP-3155), assembler and disassembler for evmscope"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "evmscope"
+path = "src/main.rs"
+
+[dependencies]
+evmscope.workspace = true
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
