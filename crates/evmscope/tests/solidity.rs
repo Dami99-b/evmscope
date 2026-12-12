@@ -180,3 +180,23 @@ fn sorter_loops_and_memory() {
     assert_eq!(outcomes[2].output, hex::encode_prefixed(&num(2_880_067_194_370_816_120)));
     assert_eq!(outcomes[3].status, "revert");
 }
+
+#[test]
+fn cryptographic_precompiles_from_solidity() {
+    let demo = create_address(addr(SENDER), 0);
+    let txs = vec![
+        deploy_tx("PrecompileDemo", &[]),
+        from(SENDER, demo, calldata("pairingCheck()", &[])),
+        from(SENDER, demo, calldata("fermat()", &[])),
+        from(SENDER, demo, calldata("blake2Abc()", &[])),
+    ];
+    let s = Scenario { accounts: people(), txs };
+    assert_same(&s);
+    let (outcomes, _) = run_evmscope(&s);
+    assert_eq!(outcomes[1].output, hex::encode_prefixed(&num(1)), "the bn254 pairing check holds");
+    assert_eq!(outcomes[2].output, hex::encode_prefixed(&num(1)), "3^(p-1) mod p = 1");
+    assert_eq!(
+        outcomes[3].output, "0xba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1",
+        "BLAKE2b-512(\"abc\")"
+    );
+}

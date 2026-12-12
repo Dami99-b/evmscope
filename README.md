@@ -27,7 +27,10 @@ The same Rust code compiles to WebAssembly and powers the debugger. You can writ
 - **No recursion:** call frames live on an explicit stack instead of the native call stack. Deep call chains are safe under WebAssembly, and a debugger sees every frame in order.
 - **Journaled state:** every change records how to undo itself, so a reverted call rolls back in time proportional to what it changed.
 - **Transactions:** intrinsic gas, EIP-2930 access lists, fees paid to the block producer (coinbase), and the refund cap.
-- **Precompiles:** `ecrecover`, `sha256`, `ripemd160` and `identity`.
+- **Precompiles:** nine of Cancun's ten. These are `ecrecover`, `sha256`, `ripemd160` and `identity`, plus:
+  - `modexp`, with EIP-2565 pricing
+  - the alt_bn128 add, multiply and pairing check (EIP-196 and EIP-197), using arkworks, the curve library revm uses
+  - `blake2f` (EIP-152), written from scratch
 - **Tracing:** a `Tracer` trait, an [EIP-3155](https://eips.ethereum.org/EIPS/eip-3155) JSON tracer that can be compared line by line with geth or revm, and a `Recorder` that captures a whole run for replay.
 - **Assembler and disassembler:** labels, label arithmetic, `selector("transfer(address,uint256)")` and `keccak("...")`.
 
@@ -36,7 +39,7 @@ The same Rust code compiles to WebAssembly and powers the debugger. You can writ
 - **Stepping:** step into, over or out of calls, or jump to the next storage write or call.
 - **Code view:** the code being executed, with the current instruction highlighted and code that never ran dimmed.
 - **Panels:** decoded events and revert reasons (`Error(string)`, `Panic`, custom errors), the full call tree, and storage as it stood at that moment, including rolled-back writes.
-- **Examples:** three hand-written assembly programs and four Solidity scenarios.
+- **Examples:** three hand-written assembly programs and five Solidity scenarios, including a BN254 pairing check of the kind zk-proof verifiers run.
 
 **The CLI** (`crates/evmscope-cli`)
 
@@ -56,10 +59,10 @@ Every test below compares evmscope with revm on gas used, refund, output, logs a
 
 | Suite | What it covers |
 |---|---|
-| **Unit tests** (28) | Opcode table, signed arithmetic, EIP-55 checksums, journal rollback, `CREATE`/`CREATE2` addresses against published vectors, precompile vectors from go-ethereum, the assembler, the recorder |
-| **Hand-written scenarios** (13) | Every arithmetic op on boundary values; the `SSTORE` gas table from EIP-2200 with original values 0, 1 and 2; nested calls of every kind; reverts inside reverts; `CREATE2` collisions; EIP-6780; transient storage across transactions; the 63/64 rule; recursion until gas runs out; access lists and fees |
-| **Solidity contracts** (4) | OpenZeppelin ERC-20 (transfers, allowances, custom errors); a vault with a transient-storage reentrancy lock under attack; a `CREATE2` factory with `try`/`catch`; insertion sort and checked-overflow panics. Compiled with solc 0.8.28 for Cancun (`contracts/`) |
-| **Property-based fuzzing** | Random multi-contract programs and multi-transaction scenarios generated with `proptest`, run on both EVMs. 300 cases on every `cargo test`, 5,000 in CI. A 20,000-case run passed. A coverage run of 5,000 scenarios executed 1.2 million instructions across 80,000 call frames, reached call depth 374 and used all 149 opcodes |
+| **Unit tests** (32) | Opcode table, signed arithmetic, EIP-55 checksums, journal rollback, `CREATE`/`CREATE2` addresses against published vectors, precompile vectors (go-ethereum's `ecrecover` case, the EIP-198 `modexp` example, BLAKE2b-512 of "abc", BN254 doubling and pairing identities), the assembler, the recorder |
+| **Hand-written scenarios** (14) | Every arithmetic op on boundary values; the `SSTORE` gas table from EIP-2200 with original values 0, 1 and 2; nested calls of every kind; reverts inside reverts; `CREATE2` collisions; EIP-6780; transient storage across transactions; the 63/64 rule; recursion until gas runs out; access lists and fees; 28 precompile calls covering valid inputs, off-curve points, bad lengths and exact out-of-gas boundaries |
+| **Solidity contracts** (5) | OpenZeppelin ERC-20 (transfers, allowances, custom errors); a vault with a transient-storage reentrancy lock under attack; a `CREATE2` factory with `try`/`catch`; insertion sort and checked-overflow panics; a BN254 pairing check, `modexp` and BLAKE2 called from Solidity. Compiled with solc 0.8.28 for Cancun (`contracts/`) |
+| **Property-based fuzzing** | Random multi-contract programs and multi-transaction scenarios generated with `proptest`, run on both EVMs. 300 cases on every `cargo test`, 5,000 in CI. A 20,000-case run passed. A coverage run of 5,000 scenarios executed a million instructions across 69,000 call frames, reached call depth 374 and used all 149 opcodes |
 | **Debugger and CLI** (8) | Step descriptions, gas accounting across frames, rolled-back storage in the view, `$N` contract references; CLI output, EIP-3155 traces and exit codes |
 
 ```console
@@ -119,7 +122,7 @@ Pushing to `main` builds the debugger and deploys it to GitHub Pages (`.github/w
 
 ## Limitations
 
-- **Precompiles:** `0x05` to `0x0a` (modexp, the alt_bn128 curve operations, blake2f and KZG point evaluation) are not implemented. A call to one halts with an error that names it, so it never fails silently.
+- **Precompiles:** KZG point evaluation (`0x0a`, used by blob rollups) is not implemented. A call to it halts with an error that names it, so it never fails silently.
 - **Hard fork:** the rules are Cancun's. Prague and Osaka changes (EIP-7702 delegation, the EIP-7623 calldata floor, `CLZ`) are not included.
 - **Blocks:** there is no blob fee market. `BLOCKHASH` returns deterministic stand-in hashes, because there is no real chain behind the in-memory state.
 - **State:** evmscope does not fork state from a live network.

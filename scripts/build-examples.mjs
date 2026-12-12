@@ -96,6 +96,20 @@ const examples = [
     ],
   },
   {
+    id: "crypto",
+    title: "Cryptography precompiles",
+    blurb: "A BN254 pairing check (the core of zk-proof verifiers), modexp and BLAKE2, called from Solidity.",
+    kind: "scenario",
+    sourceName: "contracts/Precompiles.sol",
+    source: read("contracts/Precompiles.sol"),
+    txs: [
+      { label: "deploy PrecompileDemo", data: deploy("PrecompileDemo"), gas: 1000000 },
+      { label: "pairingCheck()", to: "$0", data: call("PrecompileDemo", "pairingCheck()"), gas: 300000 },
+      { label: "fermat(): 3^(p-1) mod p", to: "$0", data: call("PrecompileDemo", "fermat()"), gas: 100000 },
+      { label: "blake2Abc()", to: "$0", data: call("PrecompileDemo", "blake2Abc()"), gas: 100000 },
+    ],
+  },
+  {
     id: "sort",
     title: "Insertion sort in Solidity",
     blurb: "A compute-heavy loop over a memory array, thousands of instructions long.",

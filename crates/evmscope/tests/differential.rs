@@ -273,6 +273,111 @@ fn precompiles_one_to_four() {
     assert_same(&single(a, vec![]));
 }
 
+fn word(dec: &str) -> Vec<u8> {
+    U256::from_str_radix(dec, 10).unwrap().to_be_bytes::<32>().to_vec()
+}
+
+/// Calls each `(precompile, input, gas)` with STATICCALL and stores the success flag and a
+/// hash of the output, so gas, results and failures are all compared with revm.
+fn precompile_probe(cases: &[(u64, Vec<u8>, u64)]) -> Vec<u8> {
+    let mut src = String::new();
+    for (i, (address, input, gas)) in cases.iter().enumerate() {
+        let len = input.len();
+        src.push_str(&format!(
+            "PUSH {len} PUSH @d{i} PUSH0 CODECOPY
+             PUSH0 PUSH0 PUSH {len} PUSH0 PUSH {address} PUSH {gas} STATICCALL PUSH {} SSTORE
+             RETURNDATASIZE PUSH0 PUSH0 RETURNDATACOPY RETURNDATASIZE PUSH0 KECCAK256 PUSH {} SSTORE\n",
+            2 * i,
+            2 * i + 1
+        ));
+    }
+    src.push_str("STOP\n");
+    for (i, (_, input, _)) in cases.iter().enumerate() {
+        src.push_str(&format!("d{i}: .bytes {}\n", hex::encode_prefixed(input)));
+    }
+    asm(&src)
+}
+
+#[test]
+fn every_implemented_precompile_matches_revm() {
+    let g1 = [word("1"), word("2")].concat();
+    let g2 = [
+        word("11559732032986387107991004021392285783925812861821192530917403151452391805634"),
+        word("10857046999023057135944570762232829481370756359578518086990519993285655852781"),
+        word("4082367875863433681332203403145435568316851327593401208105741076214120093531"),
+        word("8495653923123431417604973247489272438418190587263600148770280649306958101930"),
+    ]
+    .concat();
+    let p = "21888242871839275222246405745257275088696311157297823662689037894645226208583";
+    let r = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
+    let neg_g1 =
+        [word("1"), (U256::from_str_radix(p, 10).unwrap() - U256::from(2)).to_be_bytes::<32>().to_vec()].concat();
+    let r_plus_5 = (U256::from_str_radix(r, 10).unwrap() + U256::from(5)).to_be_bytes::<32>().to_vec();
+    let lens = |b: u64, e: u64, m: u64| [b, e, m].map(|v| U256::from(v).to_be_bytes::<32>().to_vec()).concat();
+    let eip198 = hex::decode(concat!(
+        "03fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2e",
+        "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f"
+    ))
+    .unwrap();
+    let mut blake = Vec::new();
+    blake.extend(12u32.to_be_bytes());
+    blake.extend((0..64u8).map(|b| b.wrapping_mul(37)));
+    blake.extend((0..128u8).map(|b| b.wrapping_mul(11)));
+    blake.extend([3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    let with_rounds = |rounds: u32, flag: u8| {
+        let mut v = blake.clone();
+        v[..4].copy_from_slice(&rounds.to_be_bytes());
+        v[212] = flag;
+        v
+    };
+
+    let cases: Vec<(u64, Vec<u8>, u64)> = vec![
+        // modexp
+        (5, [lens(1, 32, 32), eip198.clone()].concat(), 100_000),
+        (5, [lens(1, 32, 32), eip198.clone()].concat(), 1_359),
+        (5, [lens(64, 40, 64), (0..168u8).map(|b| b ^ 0x5a).collect()].concat(), 1_000_000),
+        (5, [lens(2, 1, 2), vec![7, 9, 3, 0, 0]].concat(), 10_000),
+        (5, lens(0, 64, 0), 10_000),
+        (5, [lens(4, 4, 4), vec![1, 2, 3]].concat(), 10_000),
+        (5, vec![0xff; 40], 10_000),
+        // bn254 add / mul / pairing
+        (6, [g1.clone(), g1.clone()].concat(), 1_000),
+        (6, [g1.clone(), vec![0; 64]].concat(), 1_000),
+        (6, [word("1"), word("3")].concat(), 1_000),
+        (6, vec![], 1_000),
+        (6, [g1.clone(), g1.clone()].concat(), 149),
+        (7, [g1.clone(), word("2")].concat(), 10_000),
+        (7, [g1.clone(), r_plus_5].concat(), 10_000),
+        (7, [g1.clone(), word("0")].concat(), 10_000),
+        (7, [word("1"), word("3"), word("2")].concat(), 10_000),
+        (8, [g1.clone(), g2.clone(), neg_g1, g2.clone()].concat(), 200_000),
+        (8, [g1.clone(), g2.clone()].concat(), 200_000),
+        (8, vec![], 100_000),
+        (8, [vec![0; 64], g2.clone()].concat(), 200_000),
+        (8, vec![0; 191], 200_000),
+        (8, [g1.clone(), g2.clone()].concat(), 78_999),
+        // blake2f
+        (9, with_rounds(12, 1), 1_000),
+        (9, with_rounds(0, 0), 1_000),
+        (9, with_rounds(1_000, 0), 10_000),
+        (9, with_rounds(12, 2), 1_000),
+        (9, with_rounds(12, 1)[..212].to_vec(), 1_000),
+        (9, with_rounds(500, 1), 499),
+    ];
+    let mut s = single(precompile_probe(&cases), vec![]);
+    s.txs[0].gas_limit = 10_000_000;
+    assert_same(&s);
+
+    // Both EVMs agree; also check they agree on the right answers, not on failing everything.
+    let (outcomes, state) = common::run_evmscope(&s);
+    assert_eq!(outcomes[0].status, "success");
+    let storage = &state[&addr(A).to_string()].storage;
+    let succeeded: Vec<u8> =
+        (0..cases.len()).map(|i| u8::from(storage.get(&format!("{:#x}", 2 * i)).is_some_and(|v| v == "0x1"))).collect();
+    let expected = [1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0];
+    assert_eq!(succeeded, expected);
+}
+
 #[test]
 fn out_of_gas_children_and_the_63_64_rule() {
     let spinner = asm("loop: JUMPDEST PUSH @loop JUMP");
@@ -335,7 +440,8 @@ fn value() -> impl Strategy<Value = U256> {
 }
 
 fn address() -> impl Strategy<Value = U256> {
-    prop::sample::select(vec![A, B, C, SENDER, 0xc014ba5e, 1, 2, 3, 4, 0xdead, 0]).prop_map(|a| addr(a).to_word())
+    prop::sample::select(vec![A, B, C, SENDER, 0xc014ba5e, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xdead, 0])
+        .prop_map(|a| addr(a).to_word())
 }
 
 /// Init code (stored to memory offset 0 by the `store initcode` snippet).

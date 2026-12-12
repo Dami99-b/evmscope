@@ -354,7 +354,10 @@ function renderTxs() {
     if (t.error) detail = t.error;
     else if (t.created) detail = `created ${short(t.created)}`;
     else if (!ok && t.status === "revert") detail = decodeRevert(t.output) || "no reason given";
-    else if (t.output.length === 66) detail = `returned ${fmt.format(BigInt(t.output))}`;
+    else if (t.output.length === 66) {
+      const v = BigInt(t.output);
+      detail = `returned ${v < 2n ** 53n ? fmt.format(v) : t.output.slice(0, 18) + "…"}`;
+    }
     else if (t.output !== "0x") detail = `returned ${(t.output.length - 2) / 2} bytes`;
     return el("li", { "data-tx": n },
       el("button", { onclick: () => jump(t.stepCount ? t.firstStep : null) },

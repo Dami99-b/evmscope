@@ -459,7 +459,13 @@ fn describe(s: &Step, next: Option<&Step>, kind: CallKind, rec: &Recording, loca
         }
         MCOPY => format!("copy {} bytes of memory from {} to {}", a(2), a(1), a(0)),
         CALL | CALLCODE | DELEGATECALL | STATICCALL => {
-            let to = arg(1).map(|w| short(&Address::from_word(w))).unwrap_or_default();
+            let to =
+                arg(1).map(Address::from_word).map_or(String::new(), |a| {
+                    match evmscope::precompiles::precompile_id(&a) {
+                        Some(id) => format!("the {} precompile", evmscope::precompiles::name(id)),
+                        None => short(&a),
+                    }
+                });
             let child = rec.frames.iter().find(|f| f.opened_by == Some(local));
             let outcome = child.and_then(|c| c.result.as_ref()).map_or(String::new(), |r| {
                 format!(" → {}", if r.status.is_success() { "succeeded" } else { "failed" })

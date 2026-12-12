@@ -104,6 +104,14 @@ At the end of a transaction, `end_tx` does the cleanup:
 - removes accounts left empty (EIP-161)
 - clears transient storage
 
+## Precompiles: `precompiles.rs`
+
+Calls to `0x01`–`0x0a` never run bytecode. `start_call` sees the address and runs Rust directly:
+- **`blake2f`** is written from scratch: the BLAKE2b compression function with a caller-chosen number of rounds, costing one gas per round.
+- **`modexp`** prices the call by EIP-2565 before touching the numbers. The lengths in the header can claim up to 2^256 bytes, so they are checked against the gas available first: a call that could never pay fails instead of allocating. The arithmetic itself uses `num-bigint`.
+- **The BN254 operations** (add, multiply, pairing check) use arkworks, the same library revm uses. They reject points that are off the curve or not in the right subgroup.
+- **Any failure** (bad input, out of gas) consumes all the gas the call was given, the same as an exceptional halt in ordinary code.
+
 ## 5. Watching execution: `tracer.rs` and `debugger.rs`
 
 `Tracer` has four hooks, all with empty defaults: `frame_start`, `step`, `step_end` and `frame_end`.
@@ -139,6 +147,8 @@ The central idea is **differential testing**: run the same thing on evmscope and
   - creates from a stored init code
   - jumps and terminators
 - `tests/solidity.rs` runs real compiler output, including OpenZeppelin's ERC-20.
+
+Agreement alone can hide bugs: if both EVMs halt at the same early point, they agree on nothing useful. The precompile probe therefore also asserts which of its 28 calls succeed. That assertion caught exactly this case: one failing call had been given 10 million gas, and burning it starved every call after it.
 
 The fuzzer has already caught real problems. Early on it found that the test harness had configured revm for Prague instead of Cancun: a one-byte calldata transaction showed a 17-gas difference, which is the EIP-7623 calldata floor. A failing case shrinks to a minimal program, printed with a disassembly of every contract.
 

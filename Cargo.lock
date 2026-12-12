@@ -1382,7 +1382,12 @@ dependencies = [
 name = "evmscope"
 version = "0.1.0"
 dependencies = [
+ "ark-bn254",
+ "ark-ec",
+ "ark-ff 0.6.0",
+ "ark-serialize 0.6.0",
  "k256",
+ "num-bigint",
  "proptest",
  "revm",
  "ripemd",
