@@ -1,0 +1,20 @@
+; Sums 1..=n where n is the first calldata word (default 10 if calldata is empty),
+; then returns the total.
+        PUSH0 CALLDATALOAD          ; n
+        DUP1 ISZERO PUSH @have_n JUMPI
+        PUSH 0                      ; acc
+        SWAP1                       ; [acc, n]
+        PUSH @loop JUMP
+have_n:
+        JUMPDEST
+        POP PUSH 0 PUSH 10          ; [acc=0, n=10]
+loop:
+        JUMPDEST                    ; [acc, n]
+        DUP1 ISZERO PUSH @done JUMPI
+        DUP1 SWAP2 ADD SWAP1        ; acc += n
+        PUSH 1 SWAP1 SUB            ; n -= 1
+        PUSH @loop JUMP
+done:
+        JUMPDEST
+        POP PUSH0 MSTORE            ; store acc
+        PUSH 32 PUSH0 RETURN

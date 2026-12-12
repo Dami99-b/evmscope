@@ -1,0 +1,9 @@
+; Adds two numbers and returns the result.
+        PUSH 2
+        PUSH 3
+        ADD             ; 3 + 2
+        PUSH0
+        MSTORE          ; memory[0..32] = 5
+        PUSH 32
+        PUSH0
+        RETURN          ; return memory[0..32]

@@ -1,0 +1,12 @@
+; A counter: every call adds the call value (or 1) to slot 0 and emits Incremented(new).
+        PUSH0 SLOAD                 ; current
+        CALLVALUE DUP1 ISZERO PUSH @one JUMPI
+        PUSH @add JUMP
+one:    JUMPDEST
+        POP PUSH 1
+add:    JUMPDEST
+        ADD DUP1 PUSH0 SSTORE       ; slot0 = current + step
+        PUSH0 MSTORE
+        PUSH32 keccak("Incremented(uint256)")
+        PUSH 32 PUSH0 LOG1
+        PUSH 32 PUSH0 RETURN

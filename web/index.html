@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>evmscope: step through the EVM</title>
+  <meta name="description" content="An Ethereum Virtual Machine written from scratch in Rust, compiled to WebAssembly. Run bytecode or real Solidity contracts and scrub through every instruction.">
+  <meta name="theme-color" content="#d5dcdc">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1517'/%3E%3Cpath d='M4 22 L10 22 L13 10 L17 24 L20 14 L22 18 L28 18' fill='none' stroke='%23f2b33d' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/archivo-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/red-hat-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="wordmark">evmscope</span>
+      <p class="tagline">An Ethereum Virtual Machine written from scratch in Rust, running in your browser. Pick a program, run it, and scrub through every instruction.</p>
+    </div>
+    <nav class="links" aria-label="Project links">
+      <a href="https://github.com/Dami99-b/evmscope">Source on GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="instrument" aria-label="Execution timeline">
+      <div class="bezel">
+        <div class="readouts" aria-live="polite">
+          <span class="readout"><span class="rk">Step</span> <span id="ro-step">0</span></span>
+          <span class="readout"><span class="rk">pc</span> <span id="ro-pc">0</span></span>
+          <span class="readout"><span class="rk">Gas used</span> <span id="ro-gas">0</span></span>
+          <span class="readout"><span class="rk">Depth</span> <span id="ro-depth">0</span></span>
+          <span class="readout legend" aria-hidden="true">
+            <span class="ch ch1">gas</span><span class="ch ch2">call depth</span><span class="ch ch3">storage write</span><span class="ch ch4">event</span><span class="ch ch5">revert or halt</span>
+          </span>
+        </div>
+        <div class="screen-wrap">
+          <canvas id="scope" tabindex="0" aria-label="Gas used over the run. Click or drag to move to a step; use the arrow keys to step."></canvas>
+          <div id="scope-empty" class="scope-empty" hidden>Run a program to see its trace.</div>
+        </div>
+      </div>
+      <div class="controls" role="toolbar" aria-label="Stepping">
+        <div class="keys">
+          <button class="key" id="btn-first" title="First step (Home)" aria-label="First step"><svg viewBox="0 0 16 16"><path d="M3 3v10M13 3 6 8l7 5z"/></svg></button>
+          <button class="key" id="btn-prev" title="Back one step (←)" aria-label="Back one step"><svg viewBox="0 0 16 16"><path d="M11 3 4 8l7 5z"/></svg></button>
+          <button class="key" id="btn-next" title="Forward one step (→)" aria-label="Forward one step"><svg viewBox="0 0 16 16"><path d="m5 3 7 5-7 5z"/></svg></button>
+          <button class="key" id="btn-last" title="Last step (End)" aria-label="Last step"><svg viewBox="0 0 16 16"><path d="M13 3v10M3 3l7 5-7 5z"/></svg></button>
+        </div>
+        <div class="keys text-keys">
+          <button class="key text" id="btn-over" title="Next step in this call frame (Shift + →)">Step over</button>
+          <button class="key text" id="btn-out" title="Return to the calling frame (Shift + ↑)">Step out</button>
+          <button class="key text" id="btn-write" title="Next SSTORE (S)">Next write</button>
+          <button class="key text" id="btn-call" title="Next call or create (C)">Next call</button>
+        </div>
+        <div class="keys zoom">
+          <button class="key" id="btn-zoom-out" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+          <button class="key text" id="btn-fit" title="Show the whole run (0)">Fit</button>
+          <button class="key" id="btn-zoom-in" title="Zoom in around the cursor (+)" aria-label="Zoom in"><svg viewBox="0 0 16 16"><path d="M3 8h10M8 3v10"/></svg></button>
+        </div>
+      </div>
+      <div class="explain" aria-live="polite">
+        <span class="op-chip" id="ex-op">—</span>
+        <span class="ex-text" id="ex-text">Loading the WebAssembly module…</span>
+        <span class="ex-cost" id="ex-cost"></span>
+      </div>
+    </section>
+
+    <nav class="tabs" aria-label="Panels">
+      <button class="tab" data-panel="program" aria-pressed="true">Program</button>
+      <button class="tab" data-panel="code">Code</button>
+      <button class="tab" data-panel="stack">Stack</button>
+      <button class="tab" data-panel="memory">Memory</button>
+      <button class="tab" data-panel="storage">Storage</button>
+      <button class="tab" data-panel="calls">Calls</button>
+      <button class="tab" data-panel="events">Events</button>
+    </nav>
+
+    <div class="deck">
+      <div class="col col-program">
+      <section class="module" id="panel-program" aria-labelledby="h-program">
+        <h2 id="h-program">Program</h2>
+        <label class="field">
+          <span>Example</span>
+          <select id="example"></select>
+        </label>
+        <p class="blurb" id="blurb"></p>
+
+        <div id="asm-editor">
+          <label class="field grow">
+            <span>Assembly, or hex bytecode starting with 0x</span>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="12"></textarea>
+          </label>
+          <p class="error" id="asm-error" role="alert" hidden></p>
+          <div class="field-row">
+            <label class="field"><span>Calldata</span><input id="calldata" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>Value (wei)</span><input id="value" inputmode="numeric" autocomplete="off"></label>
+            <label class="field"><span>Gas limit</span><input id="gas" inputmode="numeric" autocomplete="off"></label>
+          </div>
+        </div>
+
+        <div id="sol-viewer" hidden>
+          <p class="note">Compiled with solc 0.8.28 for Cancun. The debugger runs the bytecode; the source is shown for reference.</p>
+          <details>
+            <summary id="sol-name">Source</summary>
+            <pre id="sol-source" class="source"></pre>
+          </details>
+        </div>
+
+        <button class="run" id="run">Run</button>
+
+        <h3>Transactions</h3>
+        <ol class="txs" id="txs"></ol>
+      </section>
+      </div>
+
+      <div class="col col-code">
+      <section class="module" id="panel-code" aria-labelledby="h-code">
+        <h2 id="h-code">Code</h2>
+        <p class="sub" id="code-where"></p>
+        <div class="listing" id="listing" role="list"></div>
+      </section>
+      <section class="module" id="panel-calls" aria-labelledby="h-calls">
+        <h2 id="h-calls">Calls</h2>
+        <ol class="calls" id="calls"></ol>
+      </section>
+      </div>
+
+      <div class="col col-state">
+      <section class="module" id="panel-stack" aria-labelledby="h-stack">
+          <h2 id="h-stack">Stack <span class="count" id="stack-count"></span></h2>
+          <ol class="stack" id="stack"></ol>
+        </section>
+        <section class="module" id="panel-memory" aria-labelledby="h-memory">
+          <h2 id="h-memory">Memory <span class="count" id="memory-count"></span></h2>
+          <div class="memory" id="memory"></div>
+        </section>
+        <section class="module" id="panel-storage" aria-labelledby="h-storage">
+          <h2 id="h-storage">Storage</h2>
+          <p class="sub" id="storage-where"></p>
+          <table class="storage"><tbody id="storage"></tbody></table>
+        </section>
+      <section class="module" id="panel-events" aria-labelledby="h-events">
+        <h2 id="h-events">Events</h2>
+        <ol class="events" id="events"></ol>
+      </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="foot">
+    <p>Built by Prosper Okah. Cancun rules, checked instruction for instruction against revm.</p>
+    <p class="keys-help">Keys: ← → step, Shift + → step over, Shift + ↑ step out, S next write, C next call, + − zoom.</p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

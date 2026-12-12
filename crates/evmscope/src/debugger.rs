@@ -260,3 +260,45 @@ impl Tracer for Recorder {
         self.logs_seen = logs.len();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Evm, Transaction, asm};
+
+    fn record(src: &str) -> Recording {
+        let target = Address::from_low_u64(0xc0de);
+        let mut evm = Evm::default();
+        evm.state.deploy(target, asm::assemble(src).unwrap());
+        let mut recorder = Recorder::new(10_000);
+        evm.transact_with(&Transaction { to: Some(target), ..Default::default() }, &mut recorder).unwrap();
+        recorder.finish()
+    }
+
+    #[test]
+    fn memory_snapshots_are_shared_until_memory_changes() {
+        let rec = record("PUSH 1 PUSH0 MSTORE PUSH 2 PUSH 3 POP POP");
+        let distinct: std::collections::BTreeSet<usize> = rec.steps.iter().map(|s| s.memory).collect();
+        assert_eq!(distinct.len(), 2, "empty memory, then one snapshot after MSTORE");
+        assert_eq!(rec.memory_at(3)[31], 1);
+    }
+
+    #[test]
+    fn a_reverted_child_marks_its_logs_and_restores_storage() {
+        // Calls itself with one byte of calldata; the child writes, logs, then reverts.
+        let rec = record(
+            "CALLDATASIZE PUSH @child JUMPI
+             PUSH0 PUSH0 PUSH 1 PUSH0 PUSH0 ADDRESS GAS CALL STOP
+             child: JUMPDEST PUSH 5 PUSH0 SSTORE PUSH0 PUSH0 LOG0 PUSH0 PUSH0 REVERT",
+        );
+        assert_eq!(rec.frames.len(), 2);
+        assert_eq!(rec.frames[1].opened_by.map(|s| rec.steps[s].op), Some(crate::opcode::CALL));
+        assert!(rec.logs.iter().all(|l| l.reverted));
+        let initial = State::new();
+        let target = Address::from_low_u64(0xc0de);
+        let last = rec.steps.len() - 1;
+        assert!(rec.storage_at(&initial, &target, last).is_empty(), "the write is rolled back");
+        let during = rec.storage_writes[0].step + 1;
+        assert_eq!(rec.storage_at(&initial, &target, during).get(&U256::ZERO), Some(&U256::from(5)));
+    }
+}
